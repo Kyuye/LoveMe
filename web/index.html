@@ -7,6 +7,7 @@
 <title>버니랩 · 에너지 플래너</title>
 <link rel="stylesheet" href="style.css?v=4">
 <script defer src="app.js?v=6"></script>
+<script defer src="backup.js?v=1"></script>
 </head>
 <body>
 <header class="top"><div class="wrap bar"><a class="brand" href="#"><span>✿</span> 버니랩</a><nav aria-label="메뉴"><a href="#today">오늘</a><a href="#planner">주간 계획</a><a href="#report">브리핑</a></nav></div></header>
@@ -62,8 +63,19 @@
 <div class="table-wrap"><table><thead><tr><th scope="col">날짜</th><th scope="col">업무</th><th scope="col">휴식</th><th scope="col">수면</th><th scope="col">마지막 에너지</th></tr></thead><tbody id="daily"></tbody></table></div>
 </div>
 </section>
+<section id="backups">
+<header class="section-head"><div><h2>기록 백업</h2><p>업무·수면·에너지·운동 기록과 주간 계획을 다시 가져올 수 있어요.</p></div></header>
+<div class="card">
+<div class="actions"><button id="downloadBackup" type="button">백업 파일 저장</button><button id="openBackup" class="quiet" type="button">백업 파일 불러오기</button><input id="backupFile" type="file" accept=".json,application/json" hidden></div>
+<div id="cloudBackup" hidden>
+<form id="backupLogin"><label>이메일 <input id="backupEmail" type="email" required autocomplete="email"></label><button type="submit">로그인 링크 보내기</button></form>
+<div id="backupAccount" hidden><p id="backupIdentity" class="hint"></p><div class="actions"><button id="saveCloud" type="button">계정에 백업</button><button id="restoreCloud" class="quiet" type="button">계정에서 복원</button><button id="backupSignOut" class="quiet" type="button">로그아웃</button></div></div>
+</div>
+<p id="backupStatus" class="hint" role="status">계정 백업은 연결 준비 중이에요. 백업 파일은 지금 저장할 수 있어요.</p>
+<div class="actions"><button id="resetRecords" class="quiet" type="button">기록 초기화</button></div>
+</div>
+</section>
 </main>
-<footer class="wrap"><p class="hint"><button id="resetRecords" class="quiet" type="button">기록 초기화</button></p></footer>
 <dialog id="projectDialog">
 <form id="projectForm">
 <h2>프로젝트 추가</h2>

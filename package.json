@@ -1,0 +1,7 @@
+{
+  "name": "bunnylab-pages",
+  "private": true,
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0"
+  }
+}

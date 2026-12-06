@@ -25,6 +25,25 @@ jobs:
         run: |
           node --check web/app.js
           test -s web/rabbit-outfits.png
+      - name: Prepare cloud backup when configured
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          node --check web/backup.js
+          if [ -n "$SUPABASE_URL" ] || [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            test -n "$SUPABASE_URL" && test -n "$SUPABASE_PUBLISHABLE_KEY" || exit 1
+            npm ci --ignore-scripts
+            cp node_modules/@supabase/supabase-js/dist/umd/supabase.js web/supabase.js
+            node -e '
+              const url = new URL(process.env.SUPABASE_URL);
+              const key = process.env.SUPABASE_PUBLISHABLE_KEY;
+              if (url.protocol !== "https:" || !key.startsWith("sb_publishable_")) {
+                throw new Error("Use the HTTPS project URL and a Supabase publishable key.");
+              }
+              require("node:fs").writeFileSync("web/cloud-config.json", JSON.stringify({url: url.origin, key}));
+            '
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
