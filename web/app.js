@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const storageKey = 'bunny-lab-v1';
 const characterKey = 'bunny-lab-character';
+const costumePointKey = 'bunny-lab-costume-point';
 const minute = 60_000;
 const seoulOffset = 9 * 60 * minute;
 const dateLabel = new Intl.DateTimeFormat('ko-KR', {
@@ -16,6 +17,7 @@ let editing = null;
 let projectTaskDay = null;
 let toastTimer;
 let costumeMask;
+let characterPixels;
 let paintedMode;
 let photoRequest = 0;
 
@@ -467,10 +469,11 @@ $('actions').addEventListener('click', (event) => {
   const action = event.target.closest('[data-mode]')?.dataset.mode;
   if (action) setMode(action);
 });
-function findCostumeMask({ data, width, height }) {
+function findCostumeMask({ data, width, height }, point) {
   const size = width * height;
   const marks = new Uint8Array(size);
   const queue = new Uint32Array(size);
+  const seed = point ? Math.floor(point.y * height) * width + Math.floor(point.x * width) : -1;
   for (let pixel = 0; pixel < size; pixel++) {
     const offset = pixel * 4;
     const red = data[offset];
@@ -478,13 +481,15 @@ function findCostumeMask({ data, width, height }) {
     const blue = data[offset + 2];
     const alpha = data[offset + 3];
     // Dark outline, skin tones, and nearly neutral colors are barriers.
-    if (alpha >= 245 && red >= 90 && red - green >= 22 && red - blue >= 14 &&
-        red - green >= 2.5 * (green - blue)) marks[pixel] = 1;
+    const minimumRed = point ? 75 : 90;
+    const minimumContrast = point ? 14 : 22;
+    if (alpha >= 245 && red >= minimumRed && red - green >= minimumContrast &&
+        red - blue >= 8 && red - green >= 2.5 * (green - blue)) marks[pixel] = 1;
   }
 
   let best = new Uint32Array();
   let bestScore = 0;
-  for (let start = 0; start < size; start++) {
+  for (let start = point ? seed : 0; start < (point ? seed + 1 : size); start++) {
     if (marks[start] !== 1) continue;
     marks[start] = 2;
     queue[0] = start;
@@ -501,6 +506,7 @@ function findCostumeMask({ data, width, height }) {
         queue[count++] = next;
       }
     }
+    if (point && count >= 20) return queue.slice(0, count);
     const score = centerHits * centerHits / count;
     if (centerHits >= size * .002 && score > bestScore) {
       best = queue.slice(0, count);
@@ -530,28 +536,74 @@ function paintCostume(mode) {
   paintedMode = mode;
 }
 
-function useCharacter(picture) {
+function useCharacter(picture, point) {
   const canvas = $('costumePixels');
   const scale = Math.min(1, 1200 / Math.max(picture.naturalWidth, picture.naturalHeight));
   canvas.width = Math.max(1, Math.round(picture.naturalWidth * scale));
   canvas.height = Math.max(1, Math.round(picture.naturalHeight * scale));
   const context = canvas.getContext('2d', { willReadFrequently: true });
   context.drawImage(picture, 0, 0, canvas.width, canvas.height);
-  const image = context.getImageData(0, 0, canvas.width, canvas.height);
-  const pixels = findCostumeMask(image);
+  characterPixels = context.getImageData(0, 0, canvas.width, canvas.height);
+  let pixels = findCostumeMask(characterPixels, point);
+  if (point && !pixels.length) pixels = findCostumeMask(characterPixels);
   context.clearRect(0, 0, canvas.width, canvas.height);
-  costumeMask = pixels.length ? { source: image.data, pixels } : null;
+  costumeMask = pixels.length ? { source: characterPixels.data, pixels } : null;
   paintedMode = null;
   $('characterImage').src = picture.src;
   $('photoCharacter').hidden = false;
+  $('chooseCostume').hidden = false;
+  setCostumePicking(false);
   renderRoutine();
 }
 
-async function loadCharacter(source, request) {
+async function loadCharacter(source, request, point) {
   const picture = new Image();
   picture.src = source;
   await picture.decode();
-  if (request === photoRequest) useCharacter(picture);
+  if (request === photoRequest) useCharacter(picture, point);
+}
+
+function setCostumePicking(active) {
+  $('scene').toggleAttribute('data-picking-costume', active);
+  $('chooseCostume').setAttribute('aria-pressed', String(active));
+}
+
+$('chooseCostume').addEventListener('click', () => {
+  const active = !$('scene').hasAttribute('data-picking-costume');
+  setCostumePicking(active);
+  if (active) notify('사진에서 붉은 옷의 가운데를 눌러 주세요.');
+});
+$('characterImage').addEventListener('click', (event) => {
+  if (!$('scene').hasAttribute('data-picking-costume') || !characterPixels) return;
+  const image = event.currentTarget;
+  const rect = image.getBoundingClientRect();
+  const scale = Math.min(rect.width / image.naturalWidth, rect.height / image.naturalHeight);
+  const width = image.naturalWidth * scale;
+  const height = image.naturalHeight * scale;
+  const point = {
+    x: (event.clientX - rect.left - (rect.width - width) / 2) / width,
+    y: (event.clientY - rect.top - (rect.height - height) / 2) / height,
+  };
+  if (!validCostumePoint(point)) return;
+  const pixels = findCostumeMask(characterPixels, point);
+  if (!pixels.length) {
+    notify('선이나 배경에서 조금 떨어진 붉은 옷 안쪽을 눌러 주세요.');
+    return;
+  }
+  costumeMask = { source: characterPixels.data, pixels };
+  paintedMode = null;
+  setCostumePicking(false);
+  renderRoutine();
+  try {
+    localStorage.setItem(costumePointKey, JSON.stringify(point));
+    notify('옷 영역을 저장했어요. 출근 또는 취침을 누르면 색이 바뀌어요.');
+  } catch {
+    notify('옷 영역을 지정했어요. 브라우저 저장이 차단돼 이번 화면에서만 유지돼요.');
+  }
+});
+
+function validCostumePoint(point) {
+  return point && [point.x, point.y].every((value) => Number.isFinite(value) && value >= 0 && value < 1);
 }
 
 $('chooseCharacter').addEventListener('click', () => $('characterFile').click());
@@ -571,6 +623,7 @@ $('characterFile').addEventListener('change', (event) => {
     }
     if (request !== photoRequest) return;
     try {
+      localStorage.removeItem(costumePointKey);
       localStorage.setItem(characterKey, reader.result);
       notify(costumeMask ? '캐릭터 사진을 바꿨어요.' : '붉은 옷 영역을 찾지 못해 원본 사진을 표시해요.');
     } catch {
@@ -581,7 +634,13 @@ $('characterFile').addEventListener('change', (event) => {
 });
 try {
   const photo = localStorage.getItem(characterKey);
-  if (photo) loadCharacter(photo, photoRequest).catch(() => {});
+  let point;
+  try {
+    point = JSON.parse(localStorage.getItem(costumePointKey));
+  } catch {
+    // An unreadable selection can be recalculated from the photo.
+  }
+  if (photo) loadCharacter(photo, photoRequest, validCostumePoint(point) ? point : undefined).catch(() => {});
 } catch {
   // The bundled character remains available when browser storage is blocked.
 }
