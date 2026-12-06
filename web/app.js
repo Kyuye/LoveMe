@@ -787,6 +787,19 @@ $('showPersonal').addEventListener('change', renderPlanner);
 $('taskForm').addEventListener('submit', submitTask);
 $('cancel').addEventListener('click', () => $('taskDialog').close());
 $('deleteTask').addEventListener('click', () => deleteTask(editing));
+$('resetRecords').addEventListener('click', () => {
+  if (!window.confirm('이 브라우저의 업무·휴식·수면·에너지·운동 기록, 주간 계획, 기상 목표와 업무 한도를 초기화할까요? 캐릭터 사진과 옷 영역은 유지돼요. 삭제한 기록은 복구할 수 없어요.')) return;
+  try {
+    localStorage.removeItem(storageKey);
+  } catch {
+    notify('브라우저 저장소에 접근할 수 없어 초기화하지 못했어요.');
+    return;
+  }
+  window.location.reload();
+});
+window.addEventListener('storage', (event) => {
+  if (event.key === storageKey && event.newValue === null) window.location.reload();
+});
 migrateProjects();
 renderDate();
 goToWeek(selectedWeek);
