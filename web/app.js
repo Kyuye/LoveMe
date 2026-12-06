@@ -7,12 +7,13 @@ const dateLabel = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short',
 });
 const modeLabels = { work: '실험실에서 일하는 중', break: '실험복 차림으로 잠깐 휴식 중', rest: '편한 옷으로 쉬는 중', sleep: '잠옷으로 갈아입고 수면 중' };
-const fresh = { tasks: [], events: [], energy: {}, habits: {}, budget: 32, wake: '07:00', briefingSeen: null };
+const fresh = { projects: [], tasks: [], events: [], energy: {}, habits: {}, budget: 32, wake: '07:00', briefingSeen: null };
 const savedState = loadSavedState();
 const state = { ...fresh, ...savedState };
 let observedDay = dayKey();
 let selectedWeek = monday(observedDay);
 let editing = null;
+let projectTaskDay = null;
 let toastTimer;
 
 function showStorageWarning(message) {
@@ -94,10 +95,7 @@ function renderRoutine() {
   const event = currentEvent();
   const mode = event?.mode ?? 'rest';
   $('scene').dataset.mode = mode === 'break' ? 'work' : mode;
-  const photoLabels = { work: '실험실에서 일하는 중', break: '잠깐 휴식 중', rest: '쉬는 중', sleep: '수면 중' };
-  $('mode').textContent = $('characterImage').hidden
-    ? (event ? modeLabels[mode] : '편한 옷 · 출근 준비')
-    : (event ? photoLabels[mode] : '출근 준비');
+  $('mode').textContent = event ? modeLabels[mode] : '편한 옷 · 출근 준비';
   $('elapsed').textContent = event ? duration(Date.now() - event.time) + ' 경과' : '오늘 첫 기록을 시작해요';
   $('routineHint').textContent = {
     work: '업무 중에는 잠깐 쉬거나 퇴근할 수 있어요.',
@@ -163,12 +161,118 @@ function renderHabits() {
   }
 }
 
-function tasksFor(week, tasks = state.tasks) {
-  return tasks.filter((task) => monday(task.day) === week);
+function newId() {
+  return globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + Math.random();
 }
 
-function labProjects(tasks) {
-  return new Set(tasks.filter((task) => task.lab).map((task) => task.project.toLocaleLowerCase('ko-KR')));
+function migrateProjects() {
+  for (const task of state.tasks) {
+    if (task.projectId) continue;
+    const week = monday(task.day);
+    const category = task.lab ? 'lab' : 'personal';
+    let project = state.projects.find((item) => item.week === week && item.category === category &&
+      item.title.toLocaleLowerCase('ko-KR') === task.project.toLocaleLowerCase('ko-KR'));
+    if (!project) {
+      project = { id: newId(), week, category, title: task.project };
+      state.projects.push(project);
+    }
+    task.projectId = project.id;
+    delete task.project;
+    delete task.lab;
+  }
+}
+
+function button(label, handler, className = 'quiet') {
+  const element = make('button', label, className);
+  element.type = 'button';
+  element.addEventListener('click', handler);
+  return element;
+}
+
+function openProject(day = null) {
+  projectTaskDay = day;
+  $('projectForm').reset();
+  $('projectError').hidden = true;
+  $('projectDialog').showModal();
+}
+
+function submitProject(event) {
+  event.preventDefault();
+  const fields = new FormData(event.currentTarget);
+  const title = fields.get('title').trim().replace(/\s+/g, ' ').normalize();
+  const category = fields.get('category');
+  const projects = state.projects.filter((project) => project.week === selectedWeek);
+  let error = '';
+  if (!title) error = '프로젝트 이름을 입력해 주세요.';
+  else if (projects.some((project) => project.category === category &&
+    project.title.toLocaleLowerCase('ko-KR') === title.toLocaleLowerCase('ko-KR'))) error = '같은 이름의 프로젝트가 이미 있어요.';
+  else if (category === 'lab' && projects.filter((project) => project.category === 'lab').length >= 2) {
+    error = '한 주에 실험실 프로젝트는 최대 2개예요.';
+  }
+  if (error) {
+    $('projectError').textContent = error;
+    $('projectError').hidden = false;
+    return;
+  }
+  const project = { id: newId(), title, category, week: selectedWeek };
+  state.projects.push(project);
+  $(category === 'lab' ? 'showLab' : 'showPersonal').checked = true;
+  save();
+  $('projectDialog').close();
+  renderPlanner();
+  if (projectTaskDay) openTask(projectTaskDay, null, project.id);
+}
+
+function deleteProject(project, tasks) {
+  if (!window.confirm('‘' + project.title + '’ 프로젝트와 할 일 ' + tasks.length + '개를 삭제할까요?')) return;
+  state.projects = state.projects.filter((item) => item.id !== project.id);
+  state.tasks = state.tasks.filter((task) => task.projectId !== project.id);
+  save();
+  renderPlanner();
+}
+
+function renderProjects(projects, tasks) {
+  const cards = projects.map((project) => {
+    const projectTasks = tasks.filter((task) => task.projectId === project.id).sort((a, b) => a.day.localeCompare(b.day));
+    const card = make('article', null, 'project-card');
+    card.dataset.category = project.category;
+    const header = make('div', null, 'project-header');
+    const title = make('div');
+    title.append(make('strong', project.title), make('p',
+      (project.category === 'lab' ? '실험실 프로젝트' : '개인 일정') +
+      ' · ' + projectTasks.filter((task) => task.done).length + '/' + projectTasks.length + ' 완료', 'hint'));
+    const actions = make('div', null, 'actions');
+    actions.append(button('＋ 할 일', () => openTask(defaultTaskDay(), null, project.id)),
+      button('프로젝트 삭제', () => deleteProject(project, projectTasks)));
+    header.append(title, actions);
+    card.append(header);
+    for (const task of projectTasks) {
+      const row = make('div', null, 'project-task');
+      const label = make('label');
+      const check = make('input');
+      check.type = 'checkbox';
+      check.checked = Boolean(task.done);
+      check.addEventListener('change', () => {
+        task.done = check.checked;
+        save();
+        renderPlanner();
+        document.getElementById(check.id)?.focus();
+      });
+      check.id = 'done-' + task.id;
+      label.append(check, ' ' + task.title);
+      row.append(label, make('small', dateLabel.format(midnight(task.day)) + ' · ' + task.minutes + '분'),
+        button('수정', () => openTask(task.day, task)),
+        button('삭제', () => deleteTask(task.id)));
+      card.append(row);
+    }
+    return card;
+  });
+  $('projectList').replaceChildren(...(cards.length ? cards : [make('p', '표시할 프로젝트가 없어요.', 'hint')]));
+}
+
+function defaultTaskDay() {
+  const today = dayKey();
+  return monday(today) === selectedWeek ? today : selectedWeek;
 }
 
 function plannedMinutes(tasks) {
@@ -177,7 +281,7 @@ function plannedMinutes(tasks) {
 
 function warnings(tasks) {
   const alerts = [];
-  if (plannedMinutes(tasks) > state.budget * 60) alerts.push('주간 예상 업무가 설정한 한도를 넘었어요.');
+  if (plannedMinutes(tasks) > state.budget * 60) alerts.push('주간 예상 일정이 설정한 한도를 넘었어요.');
   const days = [...new Set(tasks.map((task) => task.day))];
   const overloaded = days.filter((day) => plannedMinutes(tasks.filter((task) => task.day === day)) > state.budget * 60 / 5);
   if (overloaded.length) alerts.push(overloaded.sort().map((day) => dateLabel.format(midnight(day))).join(', ') + ' 일정이 하루 권장 한도(주간 한도 ÷ 5)를 넘었어요.');
@@ -185,48 +289,63 @@ function warnings(tasks) {
 }
 
 function renderPlanner() {
-  const tasks = tasksFor(selectedWeek);
+  const projects = state.projects.filter((project) => project.week === selectedWeek);
+  const projectIds = new Set(projects.map((project) => project.id));
+  const tasks = state.tasks.filter((task) => projectIds.has(task.projectId));
+  const visible = projects.filter((project) => $(project.category === 'lab' ? 'showLab' : 'showPersonal').checked);
+  const visibleById = new Map(visible.map((project) => [project.id, project]));
   $('week').textContent = dateLabel.format(midnight(selectedWeek)) + ' – ' + dateLabel.format(midnight(shiftDay(selectedWeek, 6)));
-  $('projects').textContent = '실험실 프로젝트 ' + labProjects(tasks).size + ' / 2개';
-  $('load').textContent = '예상 업무 ' + duration(plannedMinutes(tasks) * minute) + ' / ' + state.budget + '시간';
+  $('projects').textContent = '실험실 프로젝트 ' + projects.filter((project) => project.category === 'lab').length + ' / 2개';
+  $('load').textContent = '예상 일정 ' + duration(plannedMinutes(tasks) * minute) + ' / ' + state.budget + '시간';
   const warning = warnings(tasks);
   $('warning').textContent = warning;
   $('warning').hidden = !warning;
+  renderProjects(visible, tasks);
   const columns = [];
   for (let index = 0; index < 7; index++) {
     const day = shiftDay(selectedWeek, index);
     const heading = dateLabel.format(midnight(day));
     const column = make('article', null, 'day' + (day === dayKey() ? ' today' : ''));
     const head = make('div', null, 'day-head');
-    const add = make('button', '+', 'quiet');
+    const add = button('+', () => openTask(day));
     add.setAttribute('aria-label', heading + ' 할 일 추가');
-    add.addEventListener('click', () => openTask(day));
     head.append(make('strong', heading), add);
     column.append(head);
-    for (const task of tasks.filter((item) => item.day === day)) {
-      const button = make('button', task.title, 'task');
-      button.append(make('small', task.project + ' · ' + task.minutes + '분'));
-      button.addEventListener('click', () => openTask(day, task));
-      column.append(button);
+    for (const task of tasks.filter((item) => item.day === day && visibleById.has(item.projectId))) {
+      const entry = button(task.title, () => openTask(day, task), task.done ? 'task done' : 'task');
+      entry.append(make('small', visibleById.get(task.projectId).title + ' · ' + task.minutes + '분'));
+      column.append(entry);
     }
     columns.push(column);
   }
   $('calendar').replaceChildren(...columns);
 }
 
-function openTask(day, task = null) {
+function openTask(day, task = null, projectId = task?.projectId) {
+  const projects = state.projects.filter((project) => project.week === selectedWeek);
+  if (!projects.length) {
+    openProject(day);
+    return;
+  }
   editing = task?.id ?? null;
   const form = $('taskForm');
   form.reset();
-  for (const [name, value] of Object.entries({ day, project: task?.project ?? '', title: task?.title ?? '', minutes: task?.minutes ?? 30 })) {
-    form.elements.namedItem(name).value = value;
-  }
-  form.elements.lab.checked = task?.lab ?? true;
+  const projectSelect = form.elements.namedItem('projectId');
+  projectSelect.replaceChildren(...projects.map((project) => {
+    const option = make('option', project.title + (project.category === 'lab' ? ' · 실험실' : ' · 개인'));
+    option.value = project.id;
+    return option;
+  }));
+  projectSelect.value = projectId ?? projects[0].id;
+  const date = form.elements.namedItem('day');
+  date.min = selectedWeek;
+  date.max = shiftDay(selectedWeek, 6);
+  date.value = day;
+  form.elements.namedItem('title').value = task?.title ?? '';
+  form.elements.namedItem('minutes').value = task?.minutes ?? 30;
   $('taskHeading').textContent = task ? '할 일 수정' : '할 일 추가';
   $('deleteTask').hidden = !task;
   $('taskError').hidden = true;
-  const options = [...new Set(state.tasks.map((item) => item.project))].map((project) => make('option', project));
-  $('projectNames').replaceChildren(...options);
   $('taskDialog').showModal();
 }
 
@@ -234,28 +353,31 @@ function submitTask(event) {
   event.preventDefault();
   const fields = new FormData(event.currentTarget);
   const task = {
-    id: editing ?? (globalThis.crypto.randomUUID?.() ?? String(Date.now()) + Math.random()),
+    id: editing ?? newId(),
     day: fields.get('day'),
-    project: fields.get('project').trim().replace(/\s+/g, ' ').normalize(),
+    projectId: fields.get('projectId'),
     title: fields.get('title').trim(),
     minutes: Number(fields.get('minutes')),
-    lab: fields.has('lab'),
+    done: state.tasks.find((item) => item.id === editing)?.done ?? false,
   };
-  const revised = [...state.tasks.filter((item) => item.id !== editing), task];
-  const week = monday(task.day);
-  const weekTasks = tasksFor(week, revised);
-  const error = !task.title || !task.project ? '프로젝트와 할 일을 입력해 주세요.'
-    : labProjects(weekTasks).size > 2 ? '한 주에 실험실 프로젝트는 최대 2개예요. 기존 프로젝트를 선택하거나 날짜를 옮겨주세요.' : '';
-  if (error) {
-    $('taskError').textContent = error;
+  const project = state.projects.find((item) => item.id === task.projectId);
+  if (!task.title || project?.week !== selectedWeek || monday(task.day) !== selectedWeek) {
+    $('taskError').textContent = '할 일과 이번 주 날짜, 프로젝트를 확인해 주세요.';
     $('taskError').hidden = false;
     return;
   }
-  state.tasks = revised;
+  state.tasks = [...state.tasks.filter((item) => item.id !== editing), task];
   save();
   $('taskDialog').close();
-  goToWeek(week);
-  notify(warnings(weekTasks) || '주간 계획에 저장했어요.');
+  renderPlanner();
+  notify($('warning').textContent || '주간 계획에 저장했어요.');
+}
+
+function deleteTask(id) {
+  state.tasks = state.tasks.filter((task) => task.id !== id);
+  save();
+  if ($('taskDialog').open) $('taskDialog').close();
+  renderPlanner();
 }
 
 function dayTotals(day, now) {
@@ -353,7 +475,7 @@ $('characterFile').addEventListener('change', (event) => {
       return;
     }
     $('characterImage').src = picture.src;
-    $('characterImage').hidden = false;
+    $('photoCharacter').hidden = false;
     renderRoutine();
     try {
       localStorage.setItem(characterKey, picture.src);
@@ -368,7 +490,7 @@ try {
   const photo = localStorage.getItem(characterKey);
   if (photo) {
     $('characterImage').src = photo;
-    $('characterImage').hidden = false;
+    $('photoCharacter').hidden = false;
   }
 } catch {
   // The bundled character remains available when browser storage is blocked.
@@ -406,15 +528,15 @@ $('budget').addEventListener('change', (event) => {
 $('prev').addEventListener('click', () => goToWeek(shiftDay(selectedWeek, -7)));
 $('next').addEventListener('click', () => goToWeek(shiftDay(selectedWeek, 7)));
 $('current').addEventListener('click', () => goToWeek(monday(dayKey())));
-$('newTask').addEventListener('click', () => openTask(selectedWeek === monday(dayKey()) ? dayKey() : selectedWeek));
+$('newProject').addEventListener('click', () => openProject());
+$('projectForm').addEventListener('submit', submitProject);
+$('cancelProject').addEventListener('click', () => $('projectDialog').close());
+$('showLab').addEventListener('change', renderPlanner);
+$('showPersonal').addEventListener('change', renderPlanner);
 $('taskForm').addEventListener('submit', submitTask);
 $('cancel').addEventListener('click', () => $('taskDialog').close());
-$('deleteTask').addEventListener('click', () => {
-  state.tasks = state.tasks.filter((task) => task.id !== editing);
-  save();
-  $('taskDialog').close();
-  renderPlanner();
-});
+$('deleteTask').addEventListener('click', () => deleteTask(editing));
+migrateProjects();
 renderDate();
 goToWeek(selectedWeek);
 renderRoutine();

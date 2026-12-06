@@ -20,7 +20,7 @@
 <div class="shelf" aria-hidden="true"><i></i><i></i><i></i></div>
 <div class="picture" aria-hidden="true">✦</div>
 <div class="rabbit" aria-hidden="true"></div>
-<img id="characterImage" class="character-image" alt="내가 선택한 캐릭터" hidden>
+<div id="photoCharacter" class="photo-character" hidden><img id="characterImage" class="character-image" alt="내가 선택한 캐릭터"><div class="costume" aria-hidden="true"><span></span></div></div>
 <button id="chooseCharacter" class="quiet character-picker" type="button">사진 바꾸기</button>
 <input id="characterFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
 <div class="scene-label"><strong id="mode"></strong><span id="elapsed"></span></div>
@@ -40,11 +40,14 @@
 </div>
 </section>
 <section id="planner">
-<header class="section-head"><div><h2>주간 계획</h2><p>프로젝트별로 이번 주에 할 일을 정해요.</p></div><button id="newTask">＋ 할 일 추가</button></header>
+<header class="section-head"><div><h2>주간 계획</h2><p>프로젝트별로 이번 주에 할 일을 정해요.</p></div><button id="newProject">＋ 프로젝트 추가</button></header>
 <div class="card plan">
 <div class="weekbar"><div><button id="prev" class="quiet" aria-label="이전 주">‹</button><strong id="week"></strong><button id="next" class="quiet" aria-label="다음 주">›</button><button id="current" class="quiet">이번 주</button></div><label>주간 업무 한도 <input id="budget" type="number" min="1" max="168" step="0.5"> 시간</label></div>
 <div class="load"><span id="projects"></span><span id="load"></span></div>
 <p class="warning" id="warning" role="alert" hidden></p>
+<fieldset class="category-filters"><legend>표시할 카테고리</legend><label><input id="showLab" type="checkbox" checked> 실험실 프로젝트</label><label><input id="showPersonal" type="checkbox" checked> 개인 일정</label></fieldset>
+<div class="project-list" id="projectList"></div>
+<h3 class="calendar-heading">주간 달력</h3>
 <div class="calendar" id="calendar"></div>
 </div>
 </section>
@@ -57,15 +60,22 @@
 </div>
 </section>
 </main>
+<dialog id="projectDialog">
+<form id="projectForm">
+<h2>프로젝트 추가</h2>
+<label>프로젝트 이름 <input name="title" maxlength="60" required></label>
+<fieldset class="category-filters"><legend>카테고리</legend><label class="row"><input name="category" type="radio" value="lab" checked> 실험실 프로젝트</label><label class="row"><input name="category" type="radio" value="personal"> 개인 일정</label></fieldset>
+<p role="alert" id="projectError" class="warning" hidden></p>
+<div class="actions"><button type="submit">추가</button><button type="button" id="cancelProject" class="quiet">취소</button></div>
+</form>
+</dialog>
 <dialog id="taskDialog">
 <form id="taskForm">
 <h2 id="taskHeading">할 일 추가</h2>
 <label>날짜 <input name="day" type="date" required></label>
-<label>프로젝트 <input name="project" maxlength="60" list="projectNames" required placeholder="예: 분석 프로젝트"></label>
-<datalist id="projectNames"></datalist>
+<label>프로젝트 <select name="projectId" required></select></label>
 <label>할 일 <input name="title" maxlength="100" required placeholder="예: 결과 표 검토"></label>
 <label>예상 시간 (분) <input name="minutes" type="number" required min="5" max="1440" step="5" value="30"></label>
-<label class="row"><input name="lab" type="checkbox" checked> 실험실 프로젝트</label>
 <p role="alert" id="taskError" class="warning" hidden></p>
 <div class="actions"><button type="submit">저장</button><button type="button" id="cancel" class="quiet">취소</button><button type="button" id="deleteTask" class="quiet" hidden>삭제</button></div>
 </form>
