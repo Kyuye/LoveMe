@@ -15,6 +15,9 @@ let selectedWeek = monday(observedDay);
 let editing = null;
 let projectTaskDay = null;
 let toastTimer;
+let costumeMask;
+let paintedMode;
+let photoRequest = 0;
 
 function showStorageWarning(message) {
   $('storageWarning').textContent = message;
@@ -94,8 +97,14 @@ function currentEvent() {
 function renderRoutine() {
   const event = currentEvent();
   const mode = event?.mode ?? 'rest';
-  $('scene').dataset.mode = mode === 'break' ? 'work' : mode;
-  $('mode').textContent = event ? modeLabels[mode] : '편한 옷 · 출근 준비';
+  const outfit = mode === 'break' ? 'work' : mode;
+  $('scene').dataset.mode = outfit;
+  paintCostume(outfit);
+  const plainLabels = { work: '실험실에서 일하는 중', break: '잠깐 휴식 중', rest: '쉬는 중', sleep: '수면 중' };
+  const hasUnmatchedPhoto = !$('photoCharacter').hidden && !costumeMask;
+  $('mode').textContent = event
+    ? (hasUnmatchedPhoto ? plainLabels : modeLabels)[mode]
+    : hasUnmatchedPhoto ? '출근 준비' : '편한 옷 · 출근 준비';
   $('elapsed').textContent = event ? duration(Date.now() - event.time) + ' 경과' : '오늘 첫 기록을 시작해요';
   $('routineHint').textContent = {
     work: '업무 중에는 잠깐 쉬거나 퇴근할 수 있어요.',
@@ -458,28 +467,112 @@ $('actions').addEventListener('click', (event) => {
   const action = event.target.closest('[data-mode]')?.dataset.mode;
   if (action) setMode(action);
 });
+function findCostumeMask({ data, width, height }) {
+  const size = width * height;
+  const marks = new Uint8Array(size);
+  const queue = new Uint32Array(size);
+  for (let pixel = 0; pixel < size; pixel++) {
+    const offset = pixel * 4;
+    const red = data[offset];
+    const green = data[offset + 1];
+    const blue = data[offset + 2];
+    const alpha = data[offset + 3];
+    // Dark outline, skin tones, and nearly neutral colors are barriers.
+    if (alpha >= 245 && red >= 90 && red - green >= 22 && red - blue >= 14 &&
+        red - green >= 2.5 * (green - blue)) marks[pixel] = 1;
+  }
+
+  let best = new Uint32Array();
+  let bestScore = 0;
+  for (let start = 0; start < size; start++) {
+    if (marks[start] !== 1) continue;
+    marks[start] = 2;
+    queue[0] = start;
+    let count = 1;
+    let centerHits = 0;
+    for (let head = 0; head < count; head++) {
+      const pixel = queue[head];
+      const x = pixel % width;
+      const y = Math.floor(pixel / width);
+      if (x >= width * .25 && x < width * .75 && y >= height * .44 && y < height * .92) centerHits++;
+      for (const next of [x > 0 ? pixel - 1 : -1, x + 1 < width ? pixel + 1 : -1, pixel - width, pixel + width]) {
+        if (marks[next] !== 1) continue;
+        marks[next] = 2;
+        queue[count++] = next;
+      }
+    }
+    const score = centerHits * centerHits / count;
+    if (centerHits >= size * .002 && score > bestScore) {
+      best = queue.slice(0, count);
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+function paintCostume(mode) {
+  const canvas = $('costumePixels');
+  canvas.hidden = !costumeMask || mode === 'rest';
+  if (canvas.hidden || paintedMode === mode) return;
+  const { source, pixels } = costumeMask;
+  const context = canvas.getContext('2d');
+  const layer = context.createImageData(canvas.width, canvas.height);
+  const palette = mode === 'work' ? [250, 247, 239] : [161, 137, 201];
+  for (const pixel of pixels) {
+    const offset = pixel * 4;
+    const shade = (source[offset] - 205) * .43 + (source[offset + 1] - 65) * .12;
+    layer.data[offset] = palette[0] + shade;
+    layer.data[offset + 1] = palette[1] + shade;
+    layer.data[offset + 2] = palette[2] + shade;
+    layer.data[offset + 3] = 255;
+  }
+  context.putImageData(layer, 0, 0);
+  paintedMode = mode;
+}
+
+function useCharacter(picture) {
+  const canvas = $('costumePixels');
+  const scale = Math.min(1, 1200 / Math.max(picture.naturalWidth, picture.naturalHeight));
+  canvas.width = Math.max(1, Math.round(picture.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(picture.naturalHeight * scale));
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  const pixels = findCostumeMask(image);
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  costumeMask = pixels.length ? { source: image.data, pixels } : null;
+  paintedMode = null;
+  $('characterImage').src = picture.src;
+  $('photoCharacter').hidden = false;
+  renderRoutine();
+}
+
+async function loadCharacter(source, request) {
+  const picture = new Image();
+  picture.src = source;
+  await picture.decode();
+  if (request === photoRequest) useCharacter(picture);
+}
+
 $('chooseCharacter').addEventListener('click', () => $('characterFile').click());
 $('characterFile').addEventListener('change', (event) => {
   const file = event.target.files[0];
   event.target.value = '';
   if (!file) return;
+  const request = ++photoRequest;
   const reader = new FileReader();
   reader.onerror = () => notify('사진을 읽을 수 없어요.');
   reader.onload = async () => {
-    const picture = new Image();
-    picture.src = reader.result;
     try {
-      await picture.decode();
+      await loadCharacter(reader.result, request);
     } catch {
       notify('사진을 열 수 없어요. JPG, PNG 또는 WebP 파일을 선택해 주세요.');
       return;
     }
-    $('characterImage').src = picture.src;
-    $('photoCharacter').hidden = false;
-    renderRoutine();
+    if (request !== photoRequest) return;
     try {
-      localStorage.setItem(characterKey, picture.src);
-      notify('캐릭터 사진을 바꿨어요.');
+      localStorage.setItem(characterKey, reader.result);
+      notify(costumeMask ? '캐릭터 사진을 바꿨어요.' : '붉은 옷 영역을 찾지 못해 원본 사진을 표시해요.');
     } catch {
       notify('사진을 저장할 수 없어 이번 화면에서만 표시돼요.');
     }
@@ -488,10 +581,7 @@ $('characterFile').addEventListener('change', (event) => {
 });
 try {
   const photo = localStorage.getItem(characterKey);
-  if (photo) {
-    $('characterImage').src = photo;
-    $('photoCharacter').hidden = false;
-  }
+  if (photo) loadCharacter(photo, photoRequest).catch(() => {});
 } catch {
   // The bundled character remains available when browser storage is blocked.
 }

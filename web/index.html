@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f7f6fb">
 <title>버니랩 · 에너지 플래너</title>
-<link rel="stylesheet" href="style.css">
-<script defer src="app.js"></script>
+<link rel="stylesheet" href="style.css?v=3">
+<script defer src="app.js?v=3"></script>
 </head>
 <body>
 <header class="top"><div class="wrap bar"><a class="brand" href="#"><span>✿</span> 버니랩</a><nav aria-label="메뉴"><a href="#today">오늘</a><a href="#planner">주간 계획</a><a href="#report">브리핑</a></nav></div></header>
@@ -20,7 +20,7 @@
 <div class="shelf" aria-hidden="true"><i></i><i></i><i></i></div>
 <div class="picture" aria-hidden="true">✦</div>
 <div class="rabbit" aria-hidden="true"></div>
-<div id="photoCharacter" class="photo-character" hidden><img id="characterImage" class="character-image" alt="내가 선택한 캐릭터"><div class="costume" aria-hidden="true"><span></span></div></div>
+<div id="photoCharacter" class="photo-character" hidden><img id="characterImage" class="character-image" alt="내가 선택한 캐릭터"><canvas id="costumePixels" aria-hidden="true" hidden></canvas></div>
 <button id="chooseCharacter" class="quiet character-picker" type="button">사진 바꾸기</button>
 <input id="characterFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
 <div class="scene-label"><strong id="mode"></strong><span id="elapsed"></span></div>
