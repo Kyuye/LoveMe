@@ -516,6 +516,77 @@ function findCostumeMask({ data, width, height }, point) {
   return best;
 }
 
+function drawLabCoat(ctx) {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#587875';
+  ctx.lineWidth = .014;
+
+  // Lapels meet where the coat fastens.
+  ctx.fillStyle = '#dcece7';
+  ctx.beginPath();
+  ctx.moveTo(.32, .00);
+  ctx.lineTo(.38, .22);
+  ctx.lineTo(.34, .26);
+  ctx.lineTo(.50, .49);
+  ctx.lineTo(.66, .26);
+  ctx.lineTo(.62, .22);
+  ctx.lineTo(.68, .00);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#8eb5ad';
+  ctx.beginPath();
+  ctx.moveTo(.41, .02);
+  ctx.lineTo(.59, .02);
+  ctx.lineTo(.50, .38);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(.50, .49);
+  ctx.lineTo(.50, 1);
+  ctx.stroke();
+  ctx.fillStyle = '#4d6c6a';
+  for (const y of [.56, .70, .84]) {
+    ctx.beginPath();
+    ctx.ellipse(.465, y, .012, .018, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#c1e0d8';
+  ctx.beginPath();
+  ctx.moveTo(.63, .50);
+  ctx.lineTo(.77, .50);
+  ctx.lineTo(.77, .65);
+  ctx.quadraticCurveTo(.70, .73, .63, .65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawPajamaPattern(ctx) {
+  ctx.fillStyle = '#ffe6a5';
+  ctx.beginPath();
+  ctx.moveTo(.55, .30);
+  ctx.bezierCurveTo(.42, .31, .41, .56, .50, .64);
+  ctx.bezierCurveTo(.56, .69, .62, .56, .62, .52);
+  ctx.bezierCurveTo(.55, .56, .50, .43, .55, .30);
+  ctx.fill();
+
+  for (const [x, y, size] of [[.29, .38, .037], [.68, .29, .031], [.74, .59, .049], [.33, .73, .043], [.58, .82, .033]]) {
+    ctx.fillStyle = '#fff5da';
+    ctx.beginPath();
+    for (let vertex = 0; vertex < 10; vertex++) {
+      const angle = vertex * Math.PI / 5 - Math.PI / 2;
+      const radius = vertex % 2 === 0 ? size : size * .43;
+      ctx.lineTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius * 1.6);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
 function paintCostume(mode) {
   const canvas = $('costumePixels');
   canvas.hidden = !costumeMask || mode === 'rest';
@@ -524,7 +595,17 @@ function paintCostume(mode) {
   const context = canvas.getContext('2d');
   const layer = context.createImageData(canvas.width, canvas.height);
   const palette = mode === 'work' ? [250, 247, 239] : [161, 137, 201];
+  let left = canvas.width;
+  let top = canvas.height;
+  let right = 0;
+  let bottom = 0;
   for (const pixel of pixels) {
+    const x = pixel % canvas.width;
+    const y = Math.floor(pixel / canvas.width);
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
     const offset = pixel * 4;
     const shade = (source[offset] - 205) * .43 + (source[offset + 1] - 65) * .12;
     layer.data[offset] = palette[0] + shade;
@@ -533,6 +614,27 @@ function paintCostume(mode) {
     layer.data[offset + 3] = 255;
   }
   context.putImageData(layer, 0, 0);
+  const width = right - left + 1;
+  const height = bottom - top + 1;
+  context.save();
+  context.beginPath();
+  context.rect(left, top, width, height);
+  context.clip();
+  context.translate(left, top);
+  context.scale(width, height);
+  if (mode === 'work') drawLabCoat(context);
+  else drawPajamaPattern(context);
+  context.restore();
+
+  // Keep every decorative pixel inside the original garment mask.
+  const decorated = context.getImageData(left, top, width, height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const sourceAlpha = ((top + y) * canvas.width + left + x) * 4 + 3;
+      decorated.data[(y * width + x) * 4 + 3] = layer.data[sourceAlpha];
+    }
+  }
+  context.putImageData(decorated, left, top);
   paintedMode = mode;
 }
 
