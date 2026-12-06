@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f6fb">
+<title>버니랩 · 에너지 플래너</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="top"><div class="wrap bar"><a class="brand" href="#"><span>✿</span> 버니랩</a><nav aria-label="메뉴"><a href="#today">오늘</a><a href="#planner">주간 계획</a><a href="#report">브리핑</a></nav></div></header>
+<main class="wrap">
+<noscript><p class="warning">버튼을 사용하려면 JavaScript가 실행되는 브라우저에서 버니랩을 열어 주세요.</p></noscript>
+<p id="storageWarning" class="warning" role="status" hidden></p>
+<section id="today" aria-labelledby="hello">
+<header class="intro"><p id="date"></p><h1 id="hello">오늘도 여유를 남겨요.</h1><p>내일도 잘 일할 수 있게, 오늘의 에너지 20%는 남겨두세요.</p></header>
+<div class="hero">
+<div class="scene" id="scene" data-mode="rest">
+<div class="shelf" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="picture" aria-hidden="true">✦</div>
+<div class="rabbit" aria-hidden="true"></div>
+<img id="characterImage" class="character-image" alt="내가 선택한 캐릭터" hidden>
+<button id="chooseCharacter" class="quiet character-picker" type="button">사진 바꾸기</button>
+<input id="characterFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<div class="scene-label"><strong id="mode"></strong><span id="elapsed"></span></div>
+</div>
+<div class="card energy">
+<h2>지금 내 에너지</h2>
+<div class="reading"><output id="energyValue" for="energy">—</output><span id="available"></span></div>
+<input id="energy" type="range" min="0" max="100" step="5" value="50" aria-label="체감 에너지">
+<div class="scale" aria-hidden="true"><span>0%</span><span>20% 남기기</span><span>100%</span></div>
+<div class="checkin"><button id="saveEnergy" type="button">에너지 기록</button><button id="unknown" class="quiet" type="button">잘 모르겠어요</button></div>
+<p id="energyMessage" class="hint" role="status"></p>
+</div>
+</div>
+<div class="card routine">
+<div><h2>하루 기록</h2><div class="actions" id="actions" aria-describedby="routineHint"><button data-mode="work">출근</button><button data-mode="break">잠깐 쉬기</button><button data-mode="rest">퇴근</button><button data-mode="sleep">취침</button><button data-mode="awake">기상</button></div><p class="hint" id="routineHint"></p></div>
+<div class="habits"><h3>수면과 운동</h3><label>목표 기상 <input type="time" id="wakeTime" value="07:00"></label><p id="sleepGoal" class="hint"></p><p id="lastSleep" class="hint" hidden></p><label><input type="checkbox" id="back"> 등 운동</label> <label><input type="checkbox" id="cardio"> 유산소</label></div>
+</div>
+</section>
+<section id="planner">
+<header class="section-head"><div><h2>주간 계획</h2><p>프로젝트별로 이번 주에 할 일을 정해요.</p></div><button id="newTask">＋ 할 일 추가</button></header>
+<div class="card plan">
+<div class="weekbar"><div><button id="prev" class="quiet" aria-label="이전 주">‹</button><strong id="week"></strong><button id="next" class="quiet" aria-label="다음 주">›</button><button id="current" class="quiet">이번 주</button></div><label>주간 업무 한도 <input id="budget" type="number" min="1" max="168" step="0.5"> 시간</label></div>
+<div class="load"><span id="projects"></span><span id="load"></span></div>
+<p class="warning" id="warning" role="alert" hidden></p>
+<div class="calendar" id="calendar"></div>
+</div>
+</section>
+<section id="report">
+<header class="section-head"><div><h2>주간 브리핑</h2><p id="reportSubtitle"></p></div></header>
+<div class="card summary">
+<div class="totals" id="totals"></div>
+<p id="insight" class="hint"></p>
+<div class="table-wrap"><table><thead><tr><th scope="col">날짜</th><th scope="col">업무</th><th scope="col">휴식</th><th scope="col">수면</th><th scope="col">마지막 에너지</th></tr></thead><tbody id="daily"></tbody></table></div>
+</div>
+</section>
+</main>
+<dialog id="taskDialog">
+<form id="taskForm">
+<h2 id="taskHeading">할 일 추가</h2>
+<label>날짜 <input name="day" type="date" required></label>
+<label>프로젝트 <input name="project" maxlength="60" list="projectNames" required placeholder="예: 분석 프로젝트"></label>
+<datalist id="projectNames"></datalist>
+<label>할 일 <input name="title" maxlength="100" required placeholder="예: 결과 표 검토"></label>
+<label>예상 시간 (분) <input name="minutes" type="number" required min="5" max="1440" step="5" value="30"></label>
+<label class="row"><input name="lab" type="checkbox" checked> 실험실 프로젝트</label>
+<p role="alert" id="taskError" class="warning" hidden></p>
+<div class="actions"><button type="submit">저장</button><button type="button" id="cancel" class="quiet">취소</button><button type="button" id="deleteTask" class="quiet" hidden>삭제</button></div>
+</form>
+</dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
